@@ -1,0 +1,17 @@
+package com.fintrack.entity.enums;
+
+public enum AuditAction {
+    LOGIN_SUCCESS,
+    LOGIN_FAILURE,
+    LOGOUT,
+    PASSWORD_CHANGE,
+    CREATE_ACCOUNT,
+    UPDATE_ACCOUNT,
+    DELETE_ACCOUNT,
+    CREATE_TRANSACTION,
+    UPDATE_TRANSACTION,
+    DELETE_TRANSACTION,
+    CREATE_BUDGET,
+    UPDATE_BUDGET,
+    DELETE_BUDGET
+}

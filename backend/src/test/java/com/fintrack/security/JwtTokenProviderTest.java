@@ -54,4 +54,21 @@ class JwtTokenProviderTest {
 
         assertFalse(jwtTokenProvider.validateToken(expiredToken));
     }
+
+    @Test
+    @DisplayName("Should handle Base64 secret with whitespace or newlines")
+    void testSecretWithWhitespace() {
+        String paddedSecret = "  " + testSecret + "\r\n";
+        JwtTokenProvider provider = new JwtTokenProvider(paddedSecret, expirationMs, refreshExpirationMs);
+        String token = provider.generateAccessToken(UUID.randomUUID(), "space@fintrack.local", List.of("ROLE_USER"));
+        assertTrue(provider.validateToken(token));
+    }
+
+    @Test
+    @DisplayName("Should derive valid HMAC key from non-Base64 passphrase secret")
+    void testNonBase64SecretDerivation() {
+        JwtTokenProvider provider = new JwtTokenProvider("my-plain-render-secret-!@#$", expirationMs, refreshExpirationMs);
+        String token = provider.generateAccessToken(UUID.randomUUID(), "plain@fintrack.local", List.of("ROLE_USER"));
+        assertTrue(provider.validateToken(token));
+    }
 }

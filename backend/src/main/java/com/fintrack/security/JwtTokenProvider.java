@@ -16,6 +16,9 @@ import org.springframework.security.core.GrantedAuthority;
 import org.springframework.stereotype.Component;
 
 import javax.crypto.SecretKey;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.Date;
 import java.util.List;
 import java.util.UUID;
@@ -38,9 +41,43 @@ public class JwtTokenProvider {
             @Value("${app.jwt.secret:404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970}") String jwtSecret,
             @Value("${app.jwt.expiration-ms:900000}") long jwtExpirationMs,
             @Value("${app.jwt.refresh-expiration-ms:604800000}") long jwtRefreshExpirationMs) {
-        this.secretKey = Keys.hmacShaKeyFor(Decoders.BASE64.decode(jwtSecret));
+        this.secretKey = buildSecretKey(jwtSecret);
         this.jwtExpirationMs = jwtExpirationMs;
         this.jwtRefreshExpirationMs = jwtRefreshExpirationMs;
+    }
+
+    private SecretKey buildSecretKey(String rawSecret) {
+        if (rawSecret == null || rawSecret.trim().isEmpty()) {
+            throw new IllegalArgumentException("JWT_SECRET must not be blank");
+        }
+        String sanitized = rawSecret.trim().replaceAll("\\s+", "");
+        byte[] keyBytes = tryDecodeBase64(sanitized);
+        if (keyBytes == null || keyBytes.length < 32) {
+            log.warn("JWT_SECRET is not >= 32-byte Base64; deriving 512-bit HMAC key via SHA-512.");
+            keyBytes = sha512(rawSecret.trim());
+        }
+        return Keys.hmacShaKeyFor(keyBytes);
+    }
+
+    private byte[] tryDecodeBase64(String value) {
+        try {
+            return Decoders.BASE64.decode(value);
+        } catch (RuntimeException ignored) {
+        }
+        try {
+            return Decoders.BASE64URL.decode(value);
+        } catch (RuntimeException ignored) {
+        }
+        return null;
+    }
+
+    private byte[] sha512(String value) {
+        try {
+            return MessageDigest.getInstance("SHA-512")
+                    .digest(value.getBytes(StandardCharsets.UTF_8));
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("SHA-512 algorithm unavailable", e);
+        }
     }
 
     /**

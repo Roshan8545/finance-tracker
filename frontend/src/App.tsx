@@ -5,8 +5,6 @@ import {
   TrendingUp,
   CreditCard,
   Bell,
-  FileText,
-  Download,
   LogOut,
   Search
 } from 'lucide-react';
@@ -22,7 +20,11 @@ import {
   Pie,
   Cell
 } from 'recharts';
-import { api } from './api/client';
+import { api, saveAuthSession, clearAuthSession, TOKEN_KEY, USER_KEY } from './api/client';
+import { AuthView } from './components/AuthView';
+import { ReportsView } from './components/ReportsView';
+import { CsvImportModal } from './components/CsvImportModal';
+import { formatCurrency, getCurrentYearMonth } from './utils/format';
 import {
   User,
   Account,
@@ -39,9 +41,9 @@ import {
 
 export default function App() {
   // Auth state
-  const [token, setToken] = useState<string | null>(() => localStorage.getItem('fintrack_token'));
+  const [token, setToken] = useState<string | null>(() => localStorage.getItem(TOKEN_KEY));
   const [user, setUser] = useState<User | null>(() => {
-    const saved = localStorage.getItem('fintrack_user');
+    const saved = localStorage.getItem(USER_KEY);
     return saved ? JSON.parse(saved) : null;
   });
 
@@ -76,6 +78,7 @@ export default function App() {
   const [showAccountModal, setShowAccountModal] = useState(false);
   const [showBudgetModal, setShowBudgetModal] = useState(false);
   const [showGoalModal, setShowGoalModal] = useState(false);
+  const [showCsvImportModal, setShowCsvImportModal] = useState(false);
   const [showNotifications, setShowNotifications] = useState(false);
   const [txFilter, setTxFilter] = useState<string>('ALL');
   const [txSearch, setTxSearch] = useState<string>('');
@@ -107,6 +110,7 @@ export default function App() {
   const loadData = async () => {
     if (!token) return;
     try {
+      const { year, month } = getCurrentYearMonth();
       const [
         dashRes,
         cfRes,
@@ -127,7 +131,7 @@ export default function App() {
         api.get('/accounts'),
         api.get('/categories'),
         api.get('/transactions?page=0&size=50'),
-        api.get('/budgets/status?year=2026&month=9'),
+        api.get(`/budgets/status?year=${year}&month=${month}`),
         api.get('/goals'),
         api.get('/notifications/unread-count'),
         api.get('/notifications?page=0&size=10')
@@ -150,6 +154,15 @@ export default function App() {
   };
 
   useEffect(() => {
+    const onAuthLogout = () => {
+      setToken(null);
+      setUser(null);
+    };
+    window.addEventListener('auth-logout', onAuthLogout);
+    return () => window.removeEventListener('auth-logout', onAuthLogout);
+  }, []);
+
+  useEffect(() => {
     if (token) {
       loadData();
     }
@@ -165,9 +178,8 @@ export default function App() {
         email: loginEmail,
         password: loginPassword
       });
-      const { accessToken, user: loggedUser } = res.data.data;
-      localStorage.setItem('fintrack_token', accessToken);
-      localStorage.setItem('fintrack_user', JSON.stringify(loggedUser));
+      const { accessToken, refreshToken, user: loggedUser } = res.data.data;
+      saveAuthSession(accessToken, refreshToken, loggedUser);
       setToken(accessToken);
       setUser(loggedUser);
     } catch (err: any) {
@@ -188,9 +200,8 @@ export default function App() {
         password: regPassword,
         currency: 'USD'
       });
-      const { accessToken, user: newUser } = res.data.data;
-      localStorage.setItem('fintrack_token', accessToken);
-      localStorage.setItem('fintrack_user', JSON.stringify(newUser));
+      const { accessToken, refreshToken, user: newUser } = res.data.data;
+      saveAuthSession(accessToken, refreshToken, newUser);
       setToken(accessToken);
       setUser(newUser);
     } catch (err: any) {
@@ -200,9 +211,16 @@ export default function App() {
     }
   };
 
-  const handleLogout = () => {
-    localStorage.removeItem('fintrack_token');
-    localStorage.removeItem('fintrack_user');
+  const handleLogout = async () => {
+    const refreshToken = localStorage.getItem('fintrack_refresh_token');
+    try {
+      if (token) {
+        await api.post(`/auth/logout${refreshToken ? `?refreshToken=${encodeURIComponent(refreshToken)}` : ''}`);
+      }
+    } catch {
+      // ignore logout network errors and clear session locally
+    }
+    clearAuthSession();
     setToken(null);
     setUser(null);
   };
@@ -215,7 +233,7 @@ export default function App() {
       await api.post('/transactions', {
         accountId: txAccountId,
         categoryId: txType !== 'TRANSFER' ? txCategoryId || undefined : undefined,
-        destinationAccountId: txType === 'TRANSFER' ? txDestAccountId || undefined : undefined,
+        targetAccountId: txType === 'TRANSFER' ? txDestAccountId || undefined : undefined,
         type: txType,
         amount: parseFloat(txAmount),
         transactionDate: new Date().toISOString(),
@@ -256,11 +274,12 @@ export default function App() {
     e.preventDefault();
     if (!budgetCategoryId) return;
     try {
+      const { year, month } = getCurrentYearMonth();
       await api.post('/budgets', {
         categoryId: budgetCategoryId,
         monthlyLimit: parseFloat(budgetLimit),
-        year: 2026,
-        month: 9,
+        year,
+        month,
         alertThreshold: 80.0
       });
       setShowBudgetModal(false);
@@ -305,12 +324,7 @@ export default function App() {
   };
 
   // Currency Formatter
-  const fmt = (n?: number) => {
-    return new Intl.NumberFormat('en-US', {
-      style: 'currency',
-      currency: user?.currency || 'USD'
-    }).format(n || 0);
-  };
+  const fmt = (n?: number) => formatCurrency(n, user?.currency || 'USD');
 
   // Filtered transactions list
   const filteredTransactions = transactions.filter((t) => {
@@ -322,138 +336,28 @@ export default function App() {
     return matchesType && matchesSearch;
   });
 
-  // If not authenticated, show modern login/register screen
+  // If not authenticated, show modern login/register/forgot-password screen
   if (!token) {
     return (
-      <div className="min-h-screen bg-slate-950 text-white flex flex-col justify-center items-center p-4">
-        <div className="w-full max-w-md bg-slate-900/90 border border-slate-800 rounded-3xl p-8 shadow-2xl backdrop-blur-xl">
-          <div className="flex items-center justify-center gap-3 mb-6">
-            <div className="p-3 bg-brand-500/20 text-brand-400 rounded-2xl border border-brand-500/30">
-              <Wallet className="w-8 h-8" />
-            </div>
-            <div>
-              <h1 className="text-2xl font-black tracking-tight">
-                Fin<span className="text-brand-400">Track</span>
-              </h1>
-              <p className="text-xs text-slate-400">Enterprise Personal Finance</p>
-            </div>
-          </div>
-
-          <div className="flex bg-slate-950 p-1 rounded-xl mb-6 border border-slate-800 text-sm font-medium">
-            <button
-              onClick={() => { setAuthMode('login'); setAuthError(''); }}
-              className={`flex-1 py-2 rounded-lg transition-all ${
-                authMode === 'login' ? 'bg-brand-600 text-white shadow' : 'text-slate-400 hover:text-white'
-              }`}
-            >
-              Sign In
-            </button>
-            <button
-              onClick={() => { setAuthMode('register'); setAuthError(''); }}
-              className={`flex-1 py-2 rounded-lg transition-all ${
-                authMode === 'register' ? 'bg-brand-600 text-white shadow' : 'text-slate-400 hover:text-white'
-              }`}
-            >
-              Create Account
-            </button>
-          </div>
-
-          {authError && (
-            <div className="p-3 rounded-xl bg-red-500/10 border border-red-500/20 text-red-400 text-xs mb-4">
-              {authError}
-            </div>
-          )}
-
-          {authMode === 'login' ? (
-            <form onSubmit={handleLogin} className="space-y-4">
-              <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1.5">Email Address</label>
-                <input
-                  type="email"
-                  value={loginEmail}
-                  onChange={(e) => setLoginEmail(e.target.value)}
-                  className="w-full px-4 py-2.5 rounded-xl bg-slate-950 border border-slate-800 focus:border-brand-500 text-sm focus:outline-none transition-colors"
-                  placeholder="name@example.com"
-                  required
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1.5">Password</label>
-                <input
-                  type="password"
-                  value={loginPassword}
-                  onChange={(e) => setLoginPassword(e.target.value)}
-                  className="w-full px-4 py-2.5 rounded-xl bg-slate-950 border border-slate-800 focus:border-brand-500 text-sm focus:outline-none transition-colors"
-                  placeholder="••••••••"
-                  required
-                />
-              </div>
-              <button
-                type="submit"
-                disabled={authLoading}
-                className="w-full py-3 bg-brand-600 hover:bg-brand-500 font-semibold rounded-xl text-sm transition-all shadow-lg shadow-brand-500/20 disabled:opacity-50"
-              >
-                {authLoading ? 'Signing In...' : 'Sign In to Dashboard'}
-              </button>
-              <div className="pt-2 text-center">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setLoginEmail('roshan@example.com');
-                    setLoginPassword('Password123!');
-                  }}
-                  className="text-xs text-brand-400 hover:underline"
-                >
-                  ⚡ Auto-fill Test Credentials
-                </button>
-              </div>
-            </form>
-          ) : (
-            <form onSubmit={handleRegister} className="space-y-4">
-              <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1.5">Full Name</label>
-                <input
-                  type="text"
-                  value={regFullName}
-                  onChange={(e) => setRegFullName(e.target.value)}
-                  className="w-full px-4 py-2.5 rounded-xl bg-slate-950 border border-slate-800 focus:border-brand-500 text-sm focus:outline-none transition-colors"
-                  placeholder="Alex Morgan"
-                  required
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1.5">Email Address</label>
-                <input
-                  type="email"
-                  value={regEmail}
-                  onChange={(e) => setRegEmail(e.target.value)}
-                  className="w-full px-4 py-2.5 rounded-xl bg-slate-950 border border-slate-800 focus:border-brand-500 text-sm focus:outline-none transition-colors"
-                  placeholder="alex@example.com"
-                  required
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1.5">Password</label>
-                <input
-                  type="password"
-                  value={regPassword}
-                  onChange={(e) => setRegPassword(e.target.value)}
-                  className="w-full px-4 py-2.5 rounded-xl bg-slate-950 border border-slate-800 focus:border-brand-500 text-sm focus:outline-none transition-colors"
-                  placeholder="At least 8 characters"
-                  required
-                />
-              </div>
-              <button
-                type="submit"
-                disabled={authLoading}
-                className="w-full py-3 bg-brand-600 hover:bg-brand-500 font-semibold rounded-xl text-sm transition-all shadow-lg shadow-brand-500/20 disabled:opacity-50"
-              >
-                {authLoading ? 'Creating Account...' : 'Create Free Account'}
-              </button>
-            </form>
-          )}
-        </div>
-      </div>
+      <AuthView
+        authMode={authMode}
+        setAuthMode={setAuthMode}
+        loginEmail={loginEmail}
+        setLoginEmail={setLoginEmail}
+        loginPassword={loginPassword}
+        setLoginPassword={setLoginPassword}
+        regFullName={regFullName}
+        setRegFullName={setRegFullName}
+        regEmail={regEmail}
+        setRegEmail={setRegEmail}
+        regPassword={regPassword}
+        setRegPassword={setRegPassword}
+        authError={authError}
+        setAuthError={setAuthError}
+        authLoading={authLoading}
+        onLogin={handleLogin}
+        onRegister={handleRegister}
+      />
     );
   }
 
@@ -1066,77 +970,11 @@ export default function App() {
 
         {/* TAB 5: REPORTS & EXPORTS */}
         {activeTab === 'reports' && (
-          <div className="space-y-6">
-            <div>
-              <h2 className="text-xl font-bold text-white">Financial Reports & Exports</h2>
-              <p className="text-xs text-slate-400">Generate and download official CSV data and OpenPDF statements.</p>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-              {/* CSV Export Card */}
-              <div className="p-6 rounded-2xl bg-slate-900 border border-slate-800 flex flex-col justify-between space-y-4">
-                <div>
-                  <div className="p-3 bg-emerald-500/10 text-emerald-400 rounded-xl w-fit mb-3">
-                    <FileText className="w-6 h-6" />
-                  </div>
-                  <h3 className="font-bold text-base text-white">Transactions CSV Export</h3>
-                  <p className="text-xs text-slate-400 mt-1 leading-relaxed">
-                    Stream your full transactional ledger formatted with ISO timestamps, debit/credit categorizations, and accounts.
-                  </p>
-                </div>
-                <button
-                  onClick={() => downloadReport('/reports/export/transactions/csv', 'transactions_export.csv')}
-                  className="w-full py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-xs flex items-center justify-center gap-2 transition-all shadow"
-                >
-                  <Download className="w-4 h-4" /> Download CSV
-                </button>
-              </div>
-
-              {/* PDF Account Statement */}
-              <div className="p-6 rounded-2xl bg-slate-900 border border-slate-800 flex flex-col justify-between space-y-4">
-                <div>
-                  <div className="p-3 bg-blue-500/10 text-blue-400 rounded-xl w-fit mb-3">
-                    <FileText className="w-6 h-6" />
-                  </div>
-                  <h3 className="font-bold text-base text-white">Bank Account Statement</h3>
-                  <p className="text-xs text-slate-400 mt-1 leading-relaxed">
-                    Official OpenPDF document with account summary KPI cards, deposit/withdrawal totals, and ledger table.
-                  </p>
-                </div>
-                <button
-                  onClick={() => {
-                    if (accounts.length > 0) {
-                      downloadReport(`/reports/export/statement/pdf?accountId=${accounts[0].id}`, 'account_statement.pdf');
-                    } else {
-                      alert('Please create an account first.');
-                    }
-                  }}
-                  className="w-full py-2.5 px-4 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-semibold text-xs flex items-center justify-center gap-2 transition-all shadow"
-                >
-                  <Download className="w-4 h-4" /> Download PDF Statement
-                </button>
-              </div>
-
-              {/* PDF Monthly Summary */}
-              <div className="p-6 rounded-2xl bg-slate-900 border border-slate-800 flex flex-col justify-between space-y-4">
-                <div>
-                  <div className="p-3 bg-purple-500/10 text-purple-400 rounded-xl w-fit mb-3">
-                    <FileText className="w-6 h-6" />
-                  </div>
-                  <h3 className="font-bold text-base text-white">Monthly Summary PDF</h3>
-                  <p className="text-xs text-slate-400 mt-1 leading-relaxed">
-                    Executive monthly performance report summarizing cash flows, category budget adherence, and net savings.
-                  </p>
-                </div>
-                <button
-                  onClick={() => downloadReport('/reports/export/monthly-summary/pdf?year=2026&month=9', 'monthly_summary_september_2026.pdf')}
-                  className="w-full py-2.5 px-4 rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-semibold text-xs flex items-center justify-center gap-2 transition-all shadow"
-                >
-                  <Download className="w-4 h-4" /> Download Summary PDF
-                </button>
-              </div>
-            </div>
-          </div>
+          <ReportsView
+            accounts={accounts}
+            onDownloadReport={downloadReport}
+            onOpenCsvImport={() => setShowCsvImportModal(true)}
+          />
         )}
       </main>
 
@@ -1489,6 +1327,14 @@ export default function App() {
             )}
           </div>
         </div>
+      )}
+      {/* CSV IMPORT MODAL */}
+      {showCsvImportModal && (
+        <CsvImportModal
+          accounts={accounts}
+          onClose={() => setShowCsvImportModal(false)}
+          onImported={loadData}
+        />
       )}
     </div>
   );

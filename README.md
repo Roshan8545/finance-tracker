@@ -347,27 +347,39 @@ curl -X PATCH http://localhost:8080/api/v1/notifications/read-all \
 
 ---
 
-### 4.9 Reports & Export Engine (`/api/v1/reports/export`)
+### 4.9 Reports, Export & Import Engine (`/api/v1/reports` & `/api/v1/transactions/import/csv`)
 
 #### Stream Filtered Transactions as CSV
 ```bash
-curl -X GET "http://localhost:8080/api/v1/reports/export/transactions/csv?startDate=2026-09-01T00:00:00Z&endDate=2026-09-30T23:59:59Z" \
+curl -X GET "http://localhost:8080/api/v1/reports/transactions/csv?startDate=2026-09-01T00:00:00Z&endDate=2026-09-30T23:59:59Z" \
   -H "Authorization: Bearer <TOKEN>" \
   -o transactions_september_2026.csv
 ```
 
 #### Generate PDF Bank Account Statement
 ```bash
-curl -X GET "http://localhost:8080/api/v1/reports/export/statement/pdf?accountId=<ACCOUNT_UUID>&startDate=2026-08-01T00:00:00Z&endDate=2026-08-31T23:59:59Z" \
+curl -X GET "http://localhost:8080/api/v1/reports/statement/pdf?accountId=<ACCOUNT_UUID>&startDate=2026-08-01T00:00:00Z&endDate=2026-08-31T23:59:59Z" \
   -H "Authorization: Bearer <TOKEN>" \
   -o account_statement.pdf
 ```
 
 #### Generate Monthly Financial Performance PDF
 ```bash
-curl -X GET "http://localhost:8080/api/v1/reports/export/monthly-summary/pdf?year=2026&month=9" \
+curl -X GET "http://localhost:8080/api/v1/reports/monthly-summary/pdf?year=2026&month=9" \
   -H "Authorization: Bearer <TOKEN>" \
   -o monthly_summary_2026_09.pdf
+```
+
+#### Import Transactions CSV (with duplicate detection)
+```bash
+curl -X POST "http://localhost:8080/api/v1/transactions/import/csv?accountId=<ACCOUNT_UUID>" \
+  -H "Authorization: Bearer <TOKEN>" \
+  -F "file=@transactions.csv"
+```
+
+#### Health Check (Actuator)
+```bash
+curl http://localhost:8080/api/v1/actuator/health
 ```
 
 ---
@@ -412,3 +424,24 @@ cd backend
 - **HMAC-SHA512 JWT:** Tokens signed with a 512-bit key, validating expiration, clock skew, and signature tampering.
 - **Role-Based Authorization:** Endpoints guarded with `@PreAuthorize("hasRole('USER')")` and custom tenant isolation checks.
 - **CORS Defense:** Strict origin filtering configurable per deployment environment.
+- **Auth Rate Limiting:** Sliding-window filter (`AuthRateLimitFilter`) protects `/auth/login`, `/auth/register`, and `/auth/forgot-password` with HTTP `429` + `Retry-After`.
+- **Automatic Token Rotation:** Frontend API client intercepts `401` responses, rotates refresh tokens automatically, and queues concurrent requests safely.
+
+---
+
+## 7. Cloud Deployment Guide (Render + Vercel)
+
+### Backend + PostgreSQL (Render)
+1. Push this repository to GitHub (already includes `render.yaml` and `backend/Dockerfile`).
+2. In **Render Dashboard** → **New** → **Blueprint** → select `Roshan8545/finance-tracker`.
+3. Set the two `sync: false` secrets:
+   - `JWT_SECRET`: Base64-encoded random 64-byte string (`openssl rand -base64 64`)
+   - `CORS_ALLOWED_ORIGINS`: your Vercel frontend URL (e.g. `https://your-fintrack.vercel.app`)
+4. Render provisions PostgreSQL 16 + Spring Boot backend automatically and checks `/api/v1/actuator/health`.
+
+### Frontend (Vercel)
+1. In **Vercel** → **Add New Project** → import `Roshan8545/finance-tracker`.
+2. Set **Root Directory** to `frontend` (uses `frontend/vercel.json` for SPA routing & security headers).
+3. Add Environment Variable:
+   - `VITE_API_BASE_URL=https://<your-render-backend>.onrender.com/api/v1`
+4. Deploy and copy the live Vercel URL back into Render's `CORS_ALLOWED_ORIGINS`.

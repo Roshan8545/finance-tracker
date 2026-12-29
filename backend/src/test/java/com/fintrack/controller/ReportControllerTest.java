@@ -76,12 +76,12 @@ class ReportControllerTest {
     }
 
     @Test
-    @DisplayName("GET /api/v1/reports/transactions/csv - Streams CSV attachment")
+    @DisplayName("GET /reports/transactions/csv - Streams CSV attachment")
     void exportTransactionsCsv_Success() throws Exception {
         byte[] csvData = "Transaction ID,Date (UTC),Account,Amount\n1,2026-09-05,Main,100.00".getBytes(StandardCharsets.UTF_8);
         when(reportService.exportTransactionsToCsv(eq(userId), any(), any(), any())).thenReturn(csvData);
 
-        mockMvc.perform(get("/api/v1/reports/transactions/csv"))
+        mockMvc.perform(get("/reports/transactions/csv"))
                 .andExpect(status().isOk())
                 .andExpect(header().string(HttpHeaders.CONTENT_TYPE, "text/csv"))
                 .andExpect(header().exists(HttpHeaders.CONTENT_DISPOSITION))
@@ -89,14 +89,14 @@ class ReportControllerTest {
     }
 
     @Test
-    @DisplayName("GET /api/v1/reports/statement/pdf - Streams PDF bank statement")
+    @DisplayName("GET /reports/statement/pdf - Streams PDF bank statement")
     void exportStatementPdf_Success() throws Exception {
         UUID accountId = UUID.randomUUID();
         byte[] pdfData = "%PDF-1.4 dummy statement content".getBytes(StandardCharsets.UTF_8);
 
         when(reportService.exportStatementToPdf(eq(userId), eq(accountId), any(), any())).thenReturn(pdfData);
 
-        mockMvc.perform(get("/api/v1/reports/statement/pdf?accountId=" + accountId))
+        mockMvc.perform(get("/reports/statement/pdf?accountId=" + accountId))
                 .andExpect(status().isOk())
                 .andExpect(header().string(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_PDF_VALUE))
                 .andExpect(header().exists(HttpHeaders.CONTENT_DISPOSITION))
@@ -104,13 +104,13 @@ class ReportControllerTest {
     }
 
     @Test
-    @DisplayName("GET /api/v1/reports/monthly-summary/pdf - Streams PDF monthly summary report")
+    @DisplayName("GET /reports/monthly-summary/pdf - Streams PDF monthly summary report")
     void exportMonthlySummaryPdf_Success() throws Exception {
         byte[] pdfData = "%PDF-1.4 dummy monthly report content".getBytes(StandardCharsets.UTF_8);
 
         when(reportService.exportMonthlyReportToPdf(eq(userId), eq(9), eq(2026))).thenReturn(pdfData);
 
-        mockMvc.perform(get("/api/v1/reports/monthly-summary/pdf?month=9&year=2026"))
+        mockMvc.perform(get("/reports/monthly-summary/pdf?month=9&year=2026"))
                 .andExpect(status().isOk())
                 .andExpect(header().string(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_PDF_VALUE))
                 .andExpect(header().exists(HttpHeaders.CONTENT_DISPOSITION))

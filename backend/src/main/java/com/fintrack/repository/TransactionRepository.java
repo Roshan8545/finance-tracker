@@ -27,6 +27,13 @@ public interface TransactionRepository extends JpaRepository<Transaction, UUID>,
 
     boolean existsByIdAndUserId(UUID id, UUID userId);
 
+    boolean existsByUserIdAndAccountIdAndTransactionDateAndAmountAndDescriptionIgnoreCase(
+            UUID userId,
+            UUID accountId,
+            Instant transactionDate,
+            BigDecimal amount,
+            String description);
+
     @Query("SELECT COALESCE(SUM(t.amount), 0) FROM Transaction t " +
            "WHERE t.user.id = :userId " +
            "AND t.category.id = :categoryId " +

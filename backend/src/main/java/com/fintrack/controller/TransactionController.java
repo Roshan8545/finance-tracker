@@ -2,9 +2,11 @@ package com.fintrack.controller;
 
 import com.fintrack.dto.request.TransactionRequest;
 import com.fintrack.dto.response.ApiResponse;
+import com.fintrack.dto.response.CsvImportResponse;
 import com.fintrack.dto.response.TransactionResponse;
 import com.fintrack.entity.enums.TransactionType;
 import com.fintrack.security.UserDetailsImpl;
+import com.fintrack.service.CsvImportService;
 import com.fintrack.service.TransactionService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -15,9 +17,11 @@ import org.springframework.data.domain.Sort;
 import org.springframework.data.web.PageableDefault;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -29,9 +33,11 @@ import java.util.UUID;
 public class TransactionController {
 
     private final TransactionService transactionService;
+    private final CsvImportService csvImportService;
 
-    public TransactionController(TransactionService transactionService) {
+    public TransactionController(TransactionService transactionService, CsvImportService csvImportService) {
         this.transactionService = transactionService;
+        this.csvImportService = csvImportService;
     }
 
     @PostMapping
@@ -95,5 +101,16 @@ public class TransactionController {
 
         transactionService.deleteTransaction(id, currentUser.getId());
         return ResponseEntity.ok(ApiResponse.success("Transaction deleted successfully", null));
+    }
+
+    @PostMapping(value = "/import/csv", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @Operation(summary = "Import transactions from a CSV file with duplicate detection")
+    public ResponseEntity<ApiResponse<CsvImportResponse>> importTransactionsCsv(
+            @AuthenticationPrincipal UserDetailsImpl currentUser,
+            @RequestParam UUID accountId,
+            @RequestParam("file") MultipartFile file) {
+
+        CsvImportResponse result = csvImportService.importTransactionsCsv(currentUser.getId(), accountId, file);
+        return ResponseEntity.ok(ApiResponse.success("CSV import completed", result));
     }
 }

@@ -2,6 +2,7 @@ package com.fintrack.config;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fintrack.dto.response.ErrorResponse;
+import com.fintrack.security.AuthRateLimitFilter;
 import com.fintrack.security.JwtAuthenticationFilter;
 import com.fintrack.security.UserDetailsServiceImpl;
 import jakarta.servlet.http.HttpServletResponse;
@@ -39,6 +40,7 @@ import java.util.List;
 public class SecurityConfig {
 
     private final UserDetailsServiceImpl userDetailsService;
+    private final AuthRateLimitFilter authRateLimitFilter;
     private final JwtAuthenticationFilter jwtAuthenticationFilter;
     private final ObjectMapper objectMapper;
 
@@ -47,9 +49,11 @@ public class SecurityConfig {
 
     public SecurityConfig(
             UserDetailsServiceImpl userDetailsService,
+            AuthRateLimitFilter authRateLimitFilter,
             JwtAuthenticationFilter jwtAuthenticationFilter,
             ObjectMapper objectMapper) {
         this.userDetailsService = userDetailsService;
+        this.authRateLimitFilter = authRateLimitFilter;
         this.jwtAuthenticationFilter = jwtAuthenticationFilter;
         this.objectMapper = objectMapper;
     }
@@ -107,8 +111,8 @@ public class SecurityConfig {
                 )
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
-                        // Public endpoints
-                        .requestMatchers("/auth/**").permitAll()
+                        // Public auth endpoints only (me, logout, change-password require authentication)
+                        .requestMatchers(HttpMethod.POST, "/auth/register", "/auth/login", "/auth/refresh-token", "/auth/forgot-password").permitAll()
                         .requestMatchers(HttpMethod.GET, "/swagger-ui/**", "/swagger-ui.html", "/api-docs/**", "/v3/api-docs/**").permitAll()
                         .requestMatchers("/actuator/health").permitAll()
                         // Admin restricted endpoints
@@ -117,7 +121,8 @@ public class SecurityConfig {
                         .anyRequest().authenticated()
                 )
                 .authenticationProvider(authenticationProvider())
-                .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
+                .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class)
+                .addFilterBefore(authRateLimitFilter, JwtAuthenticationFilter.class);
 
         return http.build();
     }

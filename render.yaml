@@ -1,0 +1,48 @@
+services:
+  - type: web
+    name: fintrack-backend
+    runtime: docker
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: ./backend
+    plan: free
+    healthCheckPath: /api/v1/actuator/health
+    envVars:
+      - key: SPRING_PROFILES_ACTIVE
+        value: prod
+      - key: SERVER_PORT
+        value: 8080
+      - key: DATABASE_HOST
+        fromDatabase:
+          name: fintrack-db
+          property: host
+      - key: DATABASE_PORT
+        fromDatabase:
+          name: fintrack-db
+          property: port
+      - key: DATABASE_NAME
+        fromDatabase:
+          name: fintrack-db
+          property: database
+      - key: DATABASE_USERNAME
+        fromDatabase:
+          name: fintrack-db
+          property: user
+      - key: DATABASE_PASSWORD
+        fromDatabase:
+          name: fintrack-db
+          property: password
+      - key: JWT_SECRET
+        sync: false
+      - key: JWT_EXPIRATION_MS
+        value: 900000
+      - key: JWT_REFRESH_EXPIRATION_MS
+        value: 604800000
+      - key: CORS_ALLOWED_ORIGINS
+        sync: false
+
+databases:
+  - name: fintrack-db
+    databaseName: fintrack
+    user: fintrack_user
+    plan: free
+    postgresMajorVersion: 16

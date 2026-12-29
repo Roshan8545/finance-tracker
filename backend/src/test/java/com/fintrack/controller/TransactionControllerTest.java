@@ -12,6 +12,7 @@ import com.fintrack.entity.enums.TransactionType;
 import com.fintrack.exception.GlobalExceptionHandler;
 import com.fintrack.exception.ResourceNotFoundException;
 import com.fintrack.security.UserDetailsImpl;
+import com.fintrack.service.CsvImportService;
 import com.fintrack.service.TransactionService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -52,6 +53,8 @@ class TransactionControllerTest {
 
     @Mock
     private TransactionService transactionService;
+    @Mock
+    private CsvImportService csvImportService;
 
     private MockMvc mockMvc;
     private ObjectMapper objectMapper;
@@ -70,7 +73,7 @@ class TransactionControllerTest {
         testUser.setId(userId);
         userDetails = UserDetailsImpl.build(testUser);
 
-        TransactionController controller = new TransactionController(transactionService);
+        TransactionController controller = new TransactionController(transactionService, csvImportService);
 
         HandlerMethodArgumentResolver userResolver = new HandlerMethodArgumentResolver() {
             @Override

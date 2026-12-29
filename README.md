@@ -1,6 +1,6 @@
 # FinTrack — Production-Grade Personal Finance Management Platform
 
-[![CI Pipeline](https://github.com/fintrack/fintrack/actions/workflows/ci.yml/badge.svg)](https://github.com/fintrack/fintrack/actions)
+[![CI Pipeline](https://github.com/Roshan8545/finance-tracker/actions/workflows/ci.yml/badge.svg)](https://github.com/Roshan8545/finance-tracker/actions)
 [![Spring Boot 3.3](https://img.shields.io/badge/Spring%20Boot-3.3.3-brightgreen.svg)](https://spring.io/projects/spring-boot)
 [![Java 21](https://img.shields.io/badge/Java-21%20LTS-orange.svg)](https://www.oracle.com/java/)
 [![React 18](https://img.shields.io/badge/React-18.3.1-blue.svg)](https://react.dev/)
@@ -110,7 +110,7 @@ docker compose up --build -d
 # 3. Access applications:
 # - Frontend Application: http://localhost:80
 # - Backend API:         http://localhost:8080/api/v1
-# - Swagger UI:          http://localhost:8080/swagger-ui.html
+# - Swagger UI:          http://localhost:8080/api/v1/swagger-ui/index.html
 ```
 
 ### Option B: Run Locally on Host Machine
@@ -121,7 +121,7 @@ Ensure PostgreSQL is running locally on port 5432 with database `fintrack`.
 #### 2. Run Backend
 ```bash
 cd backend
-./mvnw spring-boot:run -Dspring-boot.run.profiles=dev
+./mvnw spring-boot:run "-Dspring-boot.run.profiles=dev"
 ```
 Backend will start on `http://localhost:8080`. Flyway will run all migrations automatically.
 

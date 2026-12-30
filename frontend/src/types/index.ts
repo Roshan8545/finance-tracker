@@ -17,7 +17,7 @@ export interface AuthResponse {
 export interface Account {
   id: string;
   name: string;
-  accountType: 'CHECKING' | 'SAVINGS' | 'CREDIT_CARD' | 'INVESTMENT' | 'CASH';
+  accountType: 'CASH' | 'BANK' | 'SAVINGS' | 'CREDIT_CARD' | 'DIGITAL_WALLET' | 'INVESTMENT';
   currentBalance: number;
   currency: string;
   institutionName?: string;
@@ -49,44 +49,47 @@ export interface Transaction {
   description: string;
   notes?: string;
   paymentMethod?: string;
-  destinationAccountId?: string;
-  destinationAccountName?: string;
+  targetAccountId?: string;
+  targetAccountName?: string;
 }
 
 export interface DashboardSummary {
   netWorth: number;
   totalAssets: number;
   totalLiabilities: number;
-  monthlyIncome: number;
-  monthlyExpenses: number;
+  currentMonthIncome: number;
+  currentMonthExpenses: number;
   savingsRate: number;
   recentTransactions: Transaction[];
-  activeBudgetsCount: number;
-  exceededBudgetsCount: number;
-  savingsGoalsProgress: number;
+  activeBudgetCount: number;
+  exceededBudgetCount: number;
+  activeGoalsCount: number;
 }
 
 export interface CashFlowData {
-  month: string;
+  period: string;
+  year: number;
+  month: number;
   income: number;
   expense: number;
   netSavings: number;
+  savingsRate: number;
 }
 
 export interface CategorySpending {
   categoryId: string;
   categoryName: string;
-  totalAmount: number;
-  percentage: number;
+  amount: number;
+  percentageOfTotal: number;
   colorHex: string;
   icon: string;
 }
 
 export interface HealthScore {
-  totalScore: number;
+  overallScore: number;
   rating: 'EXCELLENT' | 'GOOD' | 'FAIR' | 'POOR';
   savingsRateScore: number;
-  debtToIncomeScore: number;
+  debtToAssetScore: number;
   budgetAdherenceScore: number;
   emergencyFundScore: number;
   recommendations: string[];
@@ -98,11 +101,16 @@ export interface BudgetStatus {
   categoryName: string;
   categoryIcon: string;
   categoryColor: string;
-  monthlyLimit: number;
+  periodMonth: number;
+  periodYear: number;
+  budgetAmount: number;
   spentAmount: number;
   remainingAmount: number;
   percentageUsed: number;
-  status: 'NORMAL' | 'WARNING' | 'EXCEEDED';
+  alertThresholdPercentage: number;
+  exceeded: boolean;
+  thresholdReached: boolean;
+  active: boolean;
 }
 
 export interface SavingsGoal {
@@ -110,10 +118,11 @@ export interface SavingsGoal {
   name: string;
   targetAmount: number;
   currentAmount: number;
+  remainingAmount: number;
+  percentageCompleted: number;
   targetDate: string;
   status: 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED';
-  progressPercentage: number;
-  remainingDays: number;
+  daysRemaining: number;
 }
 
 export interface NotificationItem {
@@ -121,6 +130,7 @@ export interface NotificationItem {
   title: string;
   message: string;
   type: string;
-  isRead: boolean;
+  read?: boolean;
+  isRead?: boolean;
   createdAt: string;
 }

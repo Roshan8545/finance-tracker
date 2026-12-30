@@ -77,7 +77,7 @@ class AnalyticsControllerTest {
     }
 
     @Test
-    @DisplayName("GET /api/v1/analytics/dashboard - Returns dashboard metrics")
+    @DisplayName("GET /analytics/dashboard - Returns dashboard metrics")
     void getDashboardSummary_Success() throws Exception {
         DashboardSummaryResponse response = DashboardSummaryResponse.builder()
                 .netWorth(BigDecimal.valueOf(25000.00))
@@ -90,7 +90,7 @@ class AnalyticsControllerTest {
 
         when(analyticsService.getDashboardSummary(userId)).thenReturn(response);
 
-        mockMvc.perform(get("/api/v1/analytics/dashboard"))
+        mockMvc.perform(get("/analytics/dashboard"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true))
                 .andExpect(jsonPath("$.data.netWorth").value(25000.0))
@@ -98,7 +98,7 @@ class AnalyticsControllerTest {
     }
 
     @Test
-    @DisplayName("GET /api/v1/analytics/cash-flow - Returns cash flow time series")
+    @DisplayName("GET /analytics/cash-flow - Returns cash flow time series")
     void getCashFlowHistory_Success() throws Exception {
         CashFlowMonthlyResponse m1 = CashFlowMonthlyResponse.builder()
                 .period("2026-09")
@@ -109,7 +109,7 @@ class AnalyticsControllerTest {
 
         when(analyticsService.getCashFlowHistory(userId, 6)).thenReturn(List.of(m1));
 
-        mockMvc.perform(get("/api/v1/analytics/cash-flow?months=6"))
+        mockMvc.perform(get("/analytics/cash-flow?months=6"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true))
                 .andExpect(jsonPath("$.data[0].period").value("2026-09"))
@@ -117,7 +117,7 @@ class AnalyticsControllerTest {
     }
 
     @Test
-    @DisplayName("GET /api/v1/analytics/health-score - Returns financial health score")
+    @DisplayName("GET /analytics/health-score - Returns financial health score")
     void getFinancialHealthScore_Success() throws Exception {
         FinancialHealthScoreResponse score = FinancialHealthScoreResponse.builder()
                 .overallScore(85)
@@ -131,7 +131,7 @@ class AnalyticsControllerTest {
 
         when(analyticsService.getFinancialHealthScore(userId)).thenReturn(score);
 
-        mockMvc.perform(get("/api/v1/analytics/health-score"))
+        mockMvc.perform(get("/analytics/health-score"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true))
                 .andExpect(jsonPath("$.data.overallScore").value(85))

@@ -83,7 +83,7 @@ class BudgetControllerTest {
     }
 
     @Test
-    @DisplayName("POST /api/v1/budgets - Creates budget successfully")
+    @DisplayName("POST /budgets - Creates budget successfully")
     void createBudget_Success() throws Exception {
         UUID categoryId = UUID.randomUUID();
         BudgetRequest request = BudgetRequest.builder()
@@ -108,7 +108,7 @@ class BudgetControllerTest {
 
         when(budgetService.createBudget(eq(userId), any(BudgetRequest.class))).thenReturn(response);
 
-        mockMvc.perform(post("/api/v1/budgets")
+        mockMvc.perform(post("/budgets")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(request)))
                 .andExpect(status().isCreated())
@@ -118,7 +118,7 @@ class BudgetControllerTest {
     }
 
     @Test
-    @DisplayName("GET /api/v1/budgets - Returns list of budgets")
+    @DisplayName("GET /budgets - Returns list of budgets")
     void getBudgets_Success() throws Exception {
         BudgetResponse b = BudgetResponse.builder()
                 .id(UUID.randomUUID())
@@ -129,20 +129,20 @@ class BudgetControllerTest {
 
         when(budgetService.getBudgets(userId, null, null)).thenReturn(List.of(b));
 
-        mockMvc.perform(get("/api/v1/budgets"))
+        mockMvc.perform(get("/budgets"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true))
                 .andExpect(jsonPath("$.data[0].categoryName").value("Dining"));
     }
 
     @Test
-    @DisplayName("GET /api/v1/budgets/{id} - Returns 404 when budget not found")
+    @DisplayName("GET /budgets/{id} - Returns 404 when budget not found")
     void getBudgetById_NotFound() throws Exception {
         UUID budgetId = UUID.randomUUID();
         when(budgetService.getBudgetById(userId, budgetId))
                 .thenThrow(new ResourceNotFoundException("Budget not found"));
 
-        mockMvc.perform(get("/api/v1/budgets/" + budgetId))
+        mockMvc.perform(get("/budgets/" + budgetId))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.error").value("Not Found"));
     }

@@ -24,7 +24,7 @@ import { api, saveAuthSession, clearAuthSession, TOKEN_KEY, USER_KEY } from './a
 import { AuthView } from './components/AuthView';
 import { ReportsView } from './components/ReportsView';
 import { CsvImportModal } from './components/CsvImportModal';
-import { formatCurrency, getCurrentYearMonth } from './utils/format';
+import { formatCurrency, getCurrentYearMonth, getMonthLabel } from './utils/format';
 import {
   User,
   Account,
@@ -93,7 +93,7 @@ export default function App() {
 
   // Account form state
   const [newAccName, setNewAccName] = useState('');
-  const [newAccType, setNewAccType] = useState<Account['accountType']>('CHECKING');
+  const [newAccType, setNewAccType] = useState<Account['accountType']>('BANK');
   const [newAccBalance, setNewAccBalance] = useState('1000.00');
   const [newAccInstitution, setNewAccInstitution] = useState('');
 
@@ -104,7 +104,11 @@ export default function App() {
   // Goal form state
   const [goalName, setGoalName] = useState('');
   const [goalTarget, setGoalTarget] = useState('5000.00');
-  const [goalDate, setGoalDate] = useState('2026-12-31');
+  const [goalDate, setGoalDate] = useState(() => {
+    const d = new Date();
+    d.setMonth(d.getMonth() + 6);
+    return d.toISOString().split('T')[0];
+  });
 
   // Fetch all user data
   const loadData = async () => {
@@ -131,7 +135,7 @@ export default function App() {
         api.get('/accounts'),
         api.get('/categories'),
         api.get('/transactions?page=0&size=50'),
-        api.get(`/budgets/status?year=${year}&month=${month}`),
+        api.get(`/budgets?year=${year}&month=${month}`),
         api.get('/goals'),
         api.get('/notifications/unread-count'),
         api.get('/notifications?page=0&size=10')
@@ -277,10 +281,10 @@ export default function App() {
       const { year, month } = getCurrentYearMonth();
       await api.post('/budgets', {
         categoryId: budgetCategoryId,
-        monthlyLimit: parseFloat(budgetLimit),
-        year,
-        month,
-        alertThreshold: 80.0
+        amount: parseFloat(budgetLimit),
+        periodYear: year,
+        periodMonth: month,
+        alertThresholdPercentage: 80
       });
       setShowBudgetModal(false);
       await loadData();
@@ -515,7 +519,7 @@ export default function App() {
 
                   <div className="my-6 text-center">
                     <div className="text-5xl font-black text-white">
-                      {healthScore?.totalScore || 85}
+                      {healthScore?.overallScore ?? 0}
                       <span className="text-slate-500 text-2xl font-bold">/100</span>
                     </div>
                     <p className="text-xs text-slate-400 mt-1">Multi-factor algorithmic score</p>
@@ -526,40 +530,40 @@ export default function App() {
                     <div>
                       <div className="flex justify-between text-slate-300 font-medium mb-1">
                         <span>Savings Rate Score</span>
-                        <span>{healthScore?.savingsRateScore || 25}/30</span>
+                        <span>{healthScore?.savingsRateScore ?? 0}/30</span>
                       </div>
                       <div className="w-full bg-slate-800 h-1.5 rounded-full overflow-hidden">
-                        <div className="bg-brand-400 h-full rounded-full" style={{ width: `${((healthScore?.savingsRateScore || 25)/30)*100}%` }}></div>
+                        <div className="bg-brand-400 h-full rounded-full" style={{ width: `${((healthScore?.savingsRateScore ?? 0)/30)*100}%` }}></div>
                       </div>
                     </div>
 
                     <div>
                       <div className="flex justify-between text-slate-300 font-medium mb-1">
-                        <span>Debt-to-Income Score</span>
-                        <span>{healthScore?.debtToIncomeScore || 22}/25</span>
+                        <span>Debt-to-Asset Score</span>
+                        <span>{healthScore?.debtToAssetScore ?? 0}/25</span>
                       </div>
                       <div className="w-full bg-slate-800 h-1.5 rounded-full overflow-hidden">
-                        <div className="bg-blue-400 h-full rounded-full" style={{ width: `${((healthScore?.debtToIncomeScore || 22)/25)*100}%` }}></div>
+                        <div className="bg-blue-400 h-full rounded-full" style={{ width: `${((healthScore?.debtToAssetScore ?? 0)/25)*100}%` }}></div>
                       </div>
                     </div>
 
                     <div>
                       <div className="flex justify-between text-slate-300 font-medium mb-1">
                         <span>Budget Adherence</span>
-                        <span>{healthScore?.budgetAdherenceScore || 20}/25</span>
+                        <span>{healthScore?.budgetAdherenceScore ?? 0}/25</span>
                       </div>
                       <div className="w-full bg-slate-800 h-1.5 rounded-full overflow-hidden">
-                        <div className="bg-emerald-400 h-full rounded-full" style={{ width: `${((healthScore?.budgetAdherenceScore || 20)/25)*100}%` }}></div>
+                        <div className="bg-emerald-400 h-full rounded-full" style={{ width: `${((healthScore?.budgetAdherenceScore ?? 0)/25)*100}%` }}></div>
                       </div>
                     </div>
 
                     <div>
                       <div className="flex justify-between text-slate-300 font-medium mb-1">
                         <span>Emergency Fund</span>
-                        <span>{healthScore?.emergencyFundScore || 18}/20</span>
+                        <span>{healthScore?.emergencyFundScore ?? 0}/20</span>
                       </div>
                       <div className="w-full bg-slate-800 h-1.5 rounded-full overflow-hidden">
-                        <div className="bg-purple-400 h-full rounded-full" style={{ width: `${((healthScore?.emergencyFundScore || 18)/20)*100}%` }}></div>
+                        <div className="bg-purple-400 h-full rounded-full" style={{ width: `${((healthScore?.emergencyFundScore ?? 0)/20)*100}%` }}></div>
                       </div>
                     </div>
                   </div>
@@ -583,7 +587,7 @@ export default function App() {
                   {cashFlow.length > 0 ? (
                     <ResponsiveContainer width="100%" height="100%">
                       <BarChart data={cashFlow}>
-                        <XAxis dataKey="month" stroke="#64748b" fontSize={11} />
+                        <XAxis dataKey="period" stroke="#64748b" fontSize={11} />
                         <YAxis stroke="#64748b" fontSize={11} tickFormatter={(v) => `$${v}`} />
                         <Tooltip
                           contentStyle={{ backgroundColor: '#0f172a', borderColor: '#334155', borderRadius: '8px' }}
@@ -616,7 +620,7 @@ export default function App() {
                       <PieChart>
                         <Pie
                           data={categorySpending}
-                          dataKey="totalAmount"
+                          dataKey="amount"
                           nameKey="categoryName"
                           cx="50%"
                           cy="50%"
@@ -648,7 +652,7 @@ export default function App() {
                         <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: cs.colorHex }}></span>
                         <span className="truncate max-w-[120px]">{cs.categoryName}</span>
                       </div>
-                      <span className="font-semibold">{cs.percentage?.toFixed(1)}%</span>
+                      <span className="font-semibold">{Number(cs.percentageOfTotal || 0).toFixed(1)}%</span>
                     </div>
                   ))}
                 </div>
@@ -866,7 +870,9 @@ export default function App() {
             <div className="space-y-4">
               <div className="flex items-center justify-between">
                 <div>
-                  <h2 className="text-xl font-bold text-white">Category Budgets (September 2026)</h2>
+                  <h2 className="text-xl font-bold text-white">
+                    Category Budgets ({getMonthLabel(getCurrentYearMonth().year, getCurrentYearMonth().month)})
+                  </h2>
                   <p className="text-xs text-slate-400">Monthly limits with 80% warning and 100% exceeded thresholds.</p>
                 </div>
                 <button
@@ -883,27 +889,27 @@ export default function App() {
                     <div className="flex items-center justify-between">
                       <span className="font-bold text-sm text-white">{b.categoryName}</span>
                       <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                        b.status === 'EXCEEDED' ? 'bg-red-500/10 text-red-400 border border-red-500/20' :
-                        b.status === 'WARNING' ? 'bg-amber-500/10 text-amber-400 border border-amber-500/20' :
+                        b.exceeded ? 'bg-red-500/10 text-red-400 border border-red-500/20' :
+                        b.thresholdReached ? 'bg-amber-500/10 text-amber-400 border border-amber-500/20' :
                         'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20'
                       }`}>
-                        {b.percentageUsed.toFixed(0)}%
+                        {Number(b.percentageUsed || 0).toFixed(0)}%
                       </span>
                     </div>
 
                     <div className="w-full bg-slate-800 h-2 rounded-full overflow-hidden">
                       <div
                         className={`h-full rounded-full transition-all ${
-                          b.status === 'EXCEEDED' ? 'bg-red-500' :
-                          b.status === 'WARNING' ? 'bg-amber-400' : 'bg-brand-400'
+                          b.exceeded ? 'bg-red-500' :
+                          b.thresholdReached ? 'bg-amber-400' : 'bg-brand-400'
                         }`}
-                        style={{ width: `${Math.min(b.percentageUsed, 100)}%` }}
+                        style={{ width: `${Math.min(Number(b.percentageUsed || 0), 100)}%` }}
                       ></div>
                     </div>
 
                     <div className="flex justify-between text-xs text-slate-400">
                       <span>Spent: <strong className="text-white">{fmt(b.spentAmount)}</strong></span>
-                      <span>Limit: <strong className="text-white">{fmt(b.monthlyLimit)}</strong></span>
+                      <span>Limit: <strong className="text-white">{fmt(b.budgetAmount)}</strong></span>
                     </div>
                   </div>
                 ))}
@@ -936,14 +942,14 @@ export default function App() {
                     <div className="flex items-center justify-between">
                       <h3 className="font-bold text-sm text-white">{g.name}</h3>
                       <span className="text-xs font-bold text-purple-400">
-                        {g.progressPercentage?.toFixed(0) || 0}%
+                        {Number(g.percentageCompleted || 0).toFixed(0)}%
                       </span>
                     </div>
 
                     <div className="w-full bg-slate-800 h-2 rounded-full overflow-hidden">
                       <div
                         className="h-full bg-purple-500 rounded-full transition-all"
-                        style={{ width: `${Math.min(g.progressPercentage || 0, 100)}%` }}
+                        style={{ width: `${Math.min(Number(g.percentageCompleted || 0), 100)}%` }}
                       ></div>
                     </div>
 
@@ -954,7 +960,7 @@ export default function App() {
 
                     <div className="pt-2 text-[11px] text-slate-500 flex items-center justify-between">
                       <span>Due: {new Date(g.targetDate).toLocaleDateString()}</span>
-                      <span className="font-medium text-slate-400">{g.remainingDays} days left</span>
+                      <span className="font-medium text-slate-400">{g.daysRemaining} days left</span>
                     </div>
                   </div>
                 ))}
@@ -1121,9 +1127,10 @@ export default function App() {
                   onChange={(e) => setNewAccType(e.target.value as any)}
                   className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white focus:outline-none"
                 >
-                  <option value="CHECKING">Checking</option>
+                  <option value="BANK">Bank Account</option>
                   <option value="SAVINGS">Savings</option>
                   <option value="CREDIT_CARD">Credit Card</option>
+                  <option value="DIGITAL_WALLET">Digital Wallet</option>
                   <option value="INVESTMENT">Investment</option>
                   <option value="CASH">Cash Wallet</option>
                 </select>
@@ -1316,7 +1323,7 @@ export default function App() {
             {notifications.length > 0 && (
               <button
                 onClick={async () => {
-                  await api.patch('/notifications/read-all');
+                  await api.post('/notifications/mark-all-read');
                   setUnreadCount(0);
                   loadData();
                 }}

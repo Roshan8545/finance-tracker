@@ -16,7 +16,7 @@ import java.util.Map;
 import java.util.UUID;
 
 @RestController
-@RequestMapping("/api/v1/recurring")
+@RequestMapping("/recurring")
 public class RecurringTransactionController {
 
     private final RecurringTransactionService recurringTransactionService;

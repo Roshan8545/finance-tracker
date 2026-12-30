@@ -11,6 +11,14 @@
 
 **FinTrack** is an enterprise-grade Personal Finance Management Platform engineered with a strict multi-tenant isolation model, double-entry consistent ledger principles, automated recurring transaction engines, threshold-driven budget alerts, dynamic financial health score calculations, and multi-format reporting (CSV, PDF).
 
+### Live Demo
+- **Frontend (Vercel):** https://finance-tracker-theta-fawn-68.vercel.app
+- **Backend API (Render + PostgreSQL 16):** https://fintrack-backend-mepx.onrender.com/api/v1
+- **Health Check (Actuator):** https://fintrack-backend-mepx.onrender.com/api/v1/actuator/health
+- **Swagger UI:** https://fintrack-backend-mepx.onrender.com/api/v1/swagger-ui/index.html
+
+> *Note: Backend runs on Render Free Tier — first request after inactivity may take ~40–60 seconds to wake up.*
+
 ---
 
 ## 1. Architectural Blueprint & Core Principles

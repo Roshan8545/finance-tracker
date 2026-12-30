@@ -38,7 +38,7 @@ services:
       - key: JWT_REFRESH_EXPIRATION_MS
         value: 604800000
       - key: CORS_ALLOWED_ORIGINS
-        sync: false
+        value: https://finance-tracker-theta-fawn-68.vercel.app,http://localhost:5173
 
 databases:
   - name: fintrack-db

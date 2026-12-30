@@ -29,7 +29,9 @@ import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
 import java.util.Arrays;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
  * Spring Security 6 Configuration for stateless JWT Authentication.
@@ -46,6 +48,9 @@ public class SecurityConfig {
 
     @Value("${app.cors.allowed-origins:http://localhost:5173,http://localhost:80,http://frontend:80}")
     private String allowedOrigins;
+
+    @Value("${app.cors.extra-origins:}")
+    private String extraOrigins;
 
     public SecurityConfig(
             UserDetailsServiceImpl userDetailsService,
@@ -130,8 +135,16 @@ public class SecurityConfig {
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration configuration = new CorsConfiguration();
-        List<String> origins = Arrays.asList(allowedOrigins.split(","));
-        configuration.setAllowedOrigins(origins);
+        Set<String> originSet = new LinkedHashSet<>();
+        for (String source : List.of(allowedOrigins, extraOrigins)) {
+            if (source != null && !source.isBlank()) {
+                Arrays.stream(source.split(","))
+                        .map(String::trim)
+                        .filter(s -> !s.isEmpty())
+                        .forEach(originSet::add);
+            }
+        }
+        configuration.setAllowedOrigins(List.copyOf(originSet));
         configuration.setAllowedMethods(Arrays.asList("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         configuration.setAllowedHeaders(Arrays.asList("Authorization", "Content-Type", "X-Requested-With", "Accept"));
         configuration.setExposedHeaders(List.of("Authorization"));

@@ -1,0 +1,16 @@
+{
+  "name": "FinTrack — Personal Finance",
+  "short_name": "FinTrack",
+  "description": "Track accounts, budgets, savings goals, recurring bills, and financial health.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#020617",
+  "theme_color": "#10b981",
+  "icons": [
+    {
+      "src": "/vite.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

@@ -134,3 +134,20 @@ export interface NotificationItem {
   isRead?: boolean;
   createdAt: string;
 }
+
+export interface RecurringTransaction {
+  id: string;
+  accountId: string;
+  accountName?: string;
+  categoryId?: string;
+  categoryName?: string;
+  amount: number;
+  type: 'INCOME' | 'EXPENSE';
+  description: string;
+  frequency: 'DAILY' | 'WEEKLY' | 'MONTHLY' | 'YEARLY';
+  startDate: string;
+  nextRunDate: string;
+  endDate?: string;
+  active: boolean;
+  lastProcessedAt?: string;
+}

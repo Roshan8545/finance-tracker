@@ -16,8 +16,10 @@ import com.fintrack.repository.NotificationRepository;
 import com.fintrack.repository.TransactionRepository;
 import com.fintrack.repository.UserRepository;
 import com.fintrack.service.BudgetService;
+import com.fintrack.service.EmailNotificationService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -44,6 +46,12 @@ public class BudgetServiceImpl implements BudgetService {
     private final TransactionRepository transactionRepository;
     private final NotificationRepository notificationRepository;
     private final BudgetMapper budgetMapper;
+    private EmailNotificationService emailNotificationService;
+
+    @Autowired(required = false)
+    public void setEmailNotificationService(EmailNotificationService emailNotificationService) {
+        this.emailNotificationService = emailNotificationService;
+    }
 
     public BudgetServiceImpl(BudgetRepository budgetRepository,
                              CategoryRepository categoryRepository,
@@ -205,6 +213,9 @@ public class BudgetServiceImpl implements BudgetService {
                     .isRead(false)
                     .build();
             notificationRepository.save(notification);
+            if (emailNotificationService != null && user.getEmail() != null) {
+                emailNotificationService.sendEmail(user.getEmail(), "FinTrack: " + notification.getTitle(), "<p>" + notification.getMessage() + "</p>");
+            }
         } else if (percentageUsed.compareTo(BigDecimal.valueOf(budget.getAlertThresholdPercentage())) >= 0) {
             Notification notification = Notification.builder()
                     .user(user)

@@ -6,12 +6,20 @@ import {
   CreditCard,
   Bell,
   LogOut,
-  Search
+  Search,
+  Trash2,
+  Sun,
+  Moon,
+  PiggyBank,
+  Sparkles,
+  Pencil
 } from 'lucide-react';
 import {
   ResponsiveContainer,
   BarChart,
   Bar,
+  LineChart,
+  Line,
   XAxis,
   YAxis,
   Tooltip,
@@ -24,7 +32,11 @@ import { api, saveAuthSession, clearAuthSession, TOKEN_KEY, USER_KEY } from './a
 import { AuthView } from './components/AuthView';
 import { ReportsView } from './components/ReportsView';
 import { CsvImportModal } from './components/CsvImportModal';
-import { formatCurrency, getCurrentYearMonth, getMonthLabel } from './utils/format';
+import { RecurringView } from './components/RecurringView';
+import { CategoriesView } from './components/CategoriesView';
+import { GoalContributeModal } from './components/GoalContributeModal';
+import { formatCurrency, getCurrentYearMonth, getMonthLabel, SUPPORTED_CURRENCIES, getCurrencySymbol } from './utils/format';
+import { suggestCategoryId } from './utils/autoCategorize';
 import {
   User,
   Account,
@@ -36,7 +48,8 @@ import {
   HealthScore,
   BudgetStatus,
   SavingsGoal,
-  NotificationItem
+  NotificationItem,
+  RecurringTransaction
 } from './types';
 
 export default function App() {
@@ -48,7 +61,17 @@ export default function App() {
   });
 
   // Navigation tab
-  const [activeTab, setActiveTab] = useState<'dashboard' | 'accounts' | 'transactions' | 'budgets' | 'reports'>('dashboard');
+  const [activeTab, setActiveTab] = useState<'dashboard' | 'accounts' | 'transactions' | 'budgets' | 'recurring' | 'categories' | 'reports'>('dashboard');
+
+  // Theme & Currency preferences
+  const [theme, setTheme] = useState<'dark' | 'light'>(() =>
+    (localStorage.getItem('fintrack_theme') as 'dark' | 'light') || 'dark'
+  );
+  const [currency, setCurrency] = useState<string>(() =>
+    localStorage.getItem('fintrack_currency') || 'USD'
+  );
+  const [cashFlowMonths, setCashFlowMonths] = useState<3 | 6 | 12>(6);
+  const [chartType, setChartType] = useState<'bar' | 'line'>('bar');
 
   // Auth modal
   const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
@@ -70,14 +93,18 @@ export default function App() {
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [budgets, setBudgets] = useState<BudgetStatus[]>([]);
   const [goals, setGoals] = useState<SavingsGoal[]>([]);
+  const [recurring, setRecurring] = useState<RecurringTransaction[]>([]);
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
 
   // Modals
   const [showTxModal, setShowTxModal] = useState(false);
+  const [editingTxId, setEditingTxId] = useState<string | null>(null);
+  const [autoSuggestedCat, setAutoSuggestedCat] = useState(false);
   const [showAccountModal, setShowAccountModal] = useState(false);
   const [showBudgetModal, setShowBudgetModal] = useState(false);
   const [showGoalModal, setShowGoalModal] = useState(false);
+  const [contributingGoal, setContributingGoal] = useState<SavingsGoal | null>(null);
   const [showCsvImportModal, setShowCsvImportModal] = useState(false);
   const [showNotifications, setShowNotifications] = useState(false);
   const [txFilter, setTxFilter] = useState<string>('ALL');
@@ -125,18 +152,20 @@ export default function App() {
         txRes,
         bgRes,
         goalsRes,
+        recurringRes,
         notifCountRes,
         notifRes
       ] = await Promise.allSettled([
         api.get('/analytics/dashboard'),
-        api.get('/analytics/cash-flow?months=6'),
+        api.get(`/analytics/cash-flow?months=${cashFlowMonths}`),
         api.get('/analytics/category-spending'),
         api.get('/analytics/health-score'),
         api.get('/accounts'),
         api.get('/categories'),
-        api.get('/transactions?page=0&size=50'),
+        api.get('/transactions?page=0&size=100'),
         api.get(`/budgets?year=${year}&month=${month}`),
         api.get('/goals'),
+        api.get('/recurring'),
         api.get('/notifications/unread-count'),
         api.get('/notifications?page=0&size=10')
       ]);
@@ -150,6 +179,7 @@ export default function App() {
       if (txRes.status === 'fulfilled') setTransactions(txRes.value.data.data?.content || []);
       if (bgRes.status === 'fulfilled') setBudgets(bgRes.value.data.data || []);
       if (goalsRes.status === 'fulfilled') setGoals(goalsRes.value.data.data || []);
+      if (recurringRes.status === 'fulfilled') setRecurring(recurringRes.value.data.data || []);
       if (notifCountRes.status === 'fulfilled') setUnreadCount(notifCountRes.value.data.data?.unreadCount || 0);
       if (notifRes.status === 'fulfilled') setNotifications(notifRes.value.data.data?.content || []);
     } catch (e) {
@@ -167,10 +197,19 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    document.documentElement.setAttribute('data-theme', theme);
+    localStorage.setItem('fintrack_theme', theme);
+  }, [theme]);
+
+  useEffect(() => {
+    localStorage.setItem('fintrack_currency', currency);
+  }, [currency]);
+
+  useEffect(() => {
     if (token) {
       loadData();
     }
-  }, [token]);
+  }, [token, cashFlowMonths]);
 
   // Auth Handlers
   const handleLogin = async (e: React.FormEvent) => {
@@ -229,26 +268,85 @@ export default function App() {
     setUser(null);
   };
 
-  // Transaction submission
+  // Transaction submission (create or edit)
   const handleCreateTransaction = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!txAccountId || !txAmount) return;
+    const payload = {
+      accountId: txAccountId,
+      categoryId: txType !== 'TRANSFER' ? txCategoryId || undefined : undefined,
+      targetAccountId: txType === 'TRANSFER' ? txDestAccountId || undefined : undefined,
+      type: txType,
+      amount: parseFloat(txAmount),
+      transactionDate: new Date().toISOString(),
+      description: txDescription || `${txType} transaction`
+    };
     try {
-      await api.post('/transactions', {
-        accountId: txAccountId,
-        categoryId: txType !== 'TRANSFER' ? txCategoryId || undefined : undefined,
-        targetAccountId: txType === 'TRANSFER' ? txDestAccountId || undefined : undefined,
-        type: txType,
-        amount: parseFloat(txAmount),
-        transactionDate: new Date().toISOString(),
-        description: txDescription || `${txType} transaction`
-      });
+      if (editingTxId) {
+        await api.put(`/transactions/${editingTxId}`, payload);
+      } else {
+        await api.post('/transactions', payload);
+      }
       setShowTxModal(false);
+      setEditingTxId(null);
+      setAutoSuggestedCat(false);
       setTxAmount('');
       setTxDescription('');
       await loadData();
     } catch (err: any) {
       alert(err.response?.data?.message || 'Error recording transaction');
+    }
+  };
+
+  const handleEditTransaction = (tx: Transaction) => {
+    setEditingTxId(tx.id);
+    setTxType(tx.type);
+    setTxAccountId(tx.accountId);
+    setTxCategoryId(tx.categoryId || '');
+    setTxDestAccountId(tx.targetAccountId || '');
+    setTxAmount(String(tx.amount));
+    setTxDescription(tx.description);
+    setAutoSuggestedCat(false);
+    setShowTxModal(true);
+  };
+
+  const handleDeleteTransaction = async (id: string) => {
+    if (!confirm('Delete this transaction and reconcile account balance?')) return;
+    try {
+      await api.delete(`/transactions/${id}`);
+      await loadData();
+    } catch (err: any) {
+      alert(err.response?.data?.message || 'Error deleting transaction');
+    }
+  };
+
+  const handleDeleteAccount = async (id: string) => {
+    if (!confirm('Delete this account and its balance record?')) return;
+    try {
+      await api.delete(`/accounts/${id}`);
+      await loadData();
+    } catch (err: any) {
+      alert(err.response?.data?.message || 'Error deleting account');
+    }
+  };
+
+  const handleDeleteBudget = async (id: string) => {
+    if (!confirm('Delete this budget?')) return;
+    try {
+      await api.delete(`/budgets/${id}`);
+      await loadData();
+    } catch (err: any) {
+      alert(err.response?.data?.message || 'Error deleting budget');
+    }
+  };
+
+  const handleDeleteGoal = async (id: string) => {
+    if (!confirm('Delete this savings goal?')) return;
+    try {
+      await api.delete(`/goals/${id}`);
+      await loadData();
+    } catch (err: any) {
+      alert(err.response?.data?.message || 'Error deleting goal');
     }
   };
 
@@ -328,7 +426,7 @@ export default function App() {
   };
 
   // Currency Formatter
-  const fmt = (n?: number) => formatCurrency(n, user?.currency || 'USD');
+  const fmt = (n?: number) => formatCurrency(n, currency || user?.currency || 'USD');
 
   // Filtered transactions list
   const filteredTransactions = transactions.filter((t) => {
@@ -385,12 +483,12 @@ export default function App() {
           </div>
 
           {/* Navigation tabs */}
-          <nav className="hidden md:flex items-center gap-1 bg-slate-950/60 p-1 rounded-xl border border-slate-800">
-            {(['dashboard', 'accounts', 'transactions', 'budgets', 'reports'] as const).map((tab) => (
+          <nav className="hidden lg:flex items-center gap-1 bg-slate-950/60 p-1 rounded-xl border border-slate-800">
+            {(['dashboard', 'accounts', 'transactions', 'budgets', 'recurring', 'categories', 'reports'] as const).map((tab) => (
               <button
                 key={tab}
                 onClick={() => setActiveTab(tab)}
-                className={`px-4 py-1.5 rounded-lg text-xs font-semibold capitalize transition-all ${
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold capitalize transition-all ${
                   activeTab === tab
                     ? 'bg-slate-800 text-brand-400 shadow-sm'
                     : 'text-slate-400 hover:text-slate-200'
@@ -401,8 +499,25 @@ export default function App() {
             ))}
           </nav>
 
-          {/* User & Notifications Action */}
-          <div className="flex items-center gap-3">
+          {/* Currency, Theme, User & Notifications Action */}
+          <div className="flex items-center gap-2">
+            <select
+              value={currency}
+              onChange={(e) => setCurrency(e.target.value)}
+              title="Display Currency"
+              className="px-2 py-1.5 rounded-xl bg-slate-800 border border-slate-700 text-[11px] font-bold text-slate-200 focus:outline-none"
+            >
+              {SUPPORTED_CURRENCIES.map((c) => (
+                <option key={c.code} value={c.code}>{c.label}</option>
+              ))}
+            </select>
+            <button
+              onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
+              title={theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+              className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 transition-colors"
+            >
+              {theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+            </button>
             <button
               onClick={() => setShowNotifications(!showNotifications)}
               className="relative p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 transition-colors"
@@ -421,7 +536,7 @@ export default function App() {
               </div>
               <div className="hidden sm:block text-left text-xs">
                 <div className="font-semibold text-white truncate max-w-[120px]">{user?.fullName}</div>
-                <div className="text-[10px] text-slate-400">{user?.currency || 'USD'}</div>
+                <div className="text-[10px] text-slate-400">{currency}</div>
               </div>
               <button
                 onClick={handleLogout}
@@ -432,6 +547,22 @@ export default function App() {
               </button>
             </div>
           </div>
+        </div>
+        {/* Mobile scrollable nav */}
+        <div className="flex lg:hidden gap-1.5 overflow-x-auto pt-2.5 pb-0.5 max-w-7xl mx-auto">
+          {(['dashboard', 'accounts', 'transactions', 'budgets', 'recurring', 'categories', 'reports'] as const).map((tab) => (
+            <button
+              key={tab}
+              onClick={() => setActiveTab(tab)}
+              className={`px-3 py-1 rounded-lg text-[11px] font-semibold capitalize whitespace-nowrap ${
+                activeTab === tab
+                  ? 'bg-brand-600 text-white'
+                  : 'bg-slate-800 text-slate-400'
+              }`}
+            >
+              {tab === 'budgets' ? 'Budgets' : tab}
+            </button>
+          ))}
         </div>
       </header>
 
@@ -575,29 +706,64 @@ export default function App() {
                 </div>
               </div>
 
-              {/* 6-Month Cash Flow Bar Chart (2 cols) */}
+              {/* Cash Flow Bar / Line Trend Chart (2 cols) */}
               <div className="p-6 rounded-2xl bg-slate-900 border border-slate-800 lg:col-span-2">
-                <div className="flex items-center justify-between mb-4">
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
                   <div>
                     <h3 className="font-bold text-sm text-white">Cash Flow Breakdown</h3>
-                    <p className="text-xs text-slate-400">Monthly Income vs. Expenses</p>
+                    <p className="text-xs text-slate-400">Monthly Income vs. Expenses & Net Savings</p>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    {([3, 6, 12] as const).map((m) => (
+                      <button
+                        key={m}
+                        onClick={() => setCashFlowMonths(m)}
+                        className={`px-2.5 py-1 rounded-lg text-[10px] font-bold ${
+                          cashFlowMonths === m ? 'bg-brand-600 text-white' : 'bg-slate-800 text-slate-400 hover:text-white'
+                        }`}
+                      >
+                        {m}M
+                      </button>
+                    ))}
+                    <button
+                      onClick={() => setChartType(chartType === 'bar' ? 'line' : 'bar')}
+                      className="px-2.5 py-1 rounded-lg text-[10px] font-bold bg-slate-800 text-slate-300 hover:text-white"
+                    >
+                      {chartType === 'bar' ? 'Trend Line' : 'Bar View'}
+                    </button>
                   </div>
                 </div>
                 <div className="h-64 w-full">
                   {cashFlow.length > 0 ? (
                     <ResponsiveContainer width="100%" height="100%">
-                      <BarChart data={cashFlow}>
-                        <XAxis dataKey="period" stroke="#64748b" fontSize={11} />
-                        <YAxis stroke="#64748b" fontSize={11} tickFormatter={(v) => `$${v}`} />
-                        <Tooltip
-                          contentStyle={{ backgroundColor: '#0f172a', borderColor: '#334155', borderRadius: '8px' }}
-                          itemStyle={{ fontSize: '12px' }}
-                          formatter={(value: any) => fmt(value)}
-                        />
-                        <Legend wrapperStyle={{ fontSize: '12px', paddingTop: '10px' }} />
-                        <Bar dataKey="income" name="Income" fill="#22c55e" radius={[4, 4, 0, 0]} />
-                        <Bar dataKey="expense" name="Expenses" fill="#ef4444" radius={[4, 4, 0, 0]} />
-                      </BarChart>
+                      {chartType === 'bar' ? (
+                        <BarChart data={cashFlow}>
+                          <XAxis dataKey="period" stroke="#64748b" fontSize={11} />
+                          <YAxis stroke="#64748b" fontSize={11} tickFormatter={(v) => `${getCurrencySymbol(currency)}${v}`} />
+                          <Tooltip
+                            contentStyle={{ backgroundColor: '#0f172a', borderColor: '#334155', borderRadius: '8px' }}
+                            itemStyle={{ fontSize: '12px' }}
+                            formatter={(value: any) => fmt(value)}
+                          />
+                          <Legend wrapperStyle={{ fontSize: '12px', paddingTop: '10px' }} />
+                          <Bar dataKey="income" name="Income" fill="#22c55e" radius={[4, 4, 0, 0]} />
+                          <Bar dataKey="expense" name="Expenses" fill="#ef4444" radius={[4, 4, 0, 0]} />
+                        </BarChart>
+                      ) : (
+                        <LineChart data={cashFlow}>
+                          <XAxis dataKey="period" stroke="#64748b" fontSize={11} />
+                          <YAxis stroke="#64748b" fontSize={11} tickFormatter={(v) => `${getCurrencySymbol(currency)}${v}`} />
+                          <Tooltip
+                            contentStyle={{ backgroundColor: '#0f172a', borderColor: '#334155', borderRadius: '8px' }}
+                            itemStyle={{ fontSize: '12px' }}
+                            formatter={(value: any) => fmt(value)}
+                          />
+                          <Legend wrapperStyle={{ fontSize: '12px', paddingTop: '10px' }} />
+                          <Line type="monotone" dataKey="income" name="Income" stroke="#22c55e" strokeWidth={2.5} dot={{ r: 3 }} />
+                          <Line type="monotone" dataKey="expense" name="Expenses" stroke="#ef4444" strokeWidth={2.5} dot={{ r: 3 }} />
+                          <Line type="monotone" dataKey="netSavings" name="Net Savings" stroke="#38bdf8" strokeWidth={2.5} dot={{ r: 3 }} />
+                        </LineChart>
+                      )}
                     </ResponsiveContainer>
                   ) : (
                     <div className="h-full flex items-center justify-center text-slate-500 text-xs">
@@ -744,7 +910,13 @@ export default function App() {
                       <span className="px-2.5 py-1 rounded-lg bg-slate-800 text-[10px] font-bold text-slate-300 uppercase tracking-wider">
                         {acc.accountType}
                       </span>
-                      <span className="w-2.5 h-2.5 rounded-full bg-emerald-400"></span>
+                      <button
+                        onClick={() => handleDeleteAccount(acc.id)}
+                        title="Delete Account"
+                        className="p-1.5 rounded-lg bg-red-500/10 hover:bg-red-500/20 text-red-400"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
                     </div>
                     <h3 className="text-base font-bold text-white">{acc.name}</h3>
                     <p className="text-xs text-slate-400 mt-0.5">{acc.institutionName || 'Self-Managed'}</p>
@@ -817,6 +989,7 @@ export default function App() {
                       <th className="p-4 font-semibold">Account</th>
                       <th className="p-4 font-semibold">Type</th>
                       <th className="p-4 font-semibold text-right">Amount</th>
+                      <th className="p-4 font-semibold text-right">Actions</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-800/60">
@@ -847,11 +1020,29 @@ export default function App() {
                         }`}>
                           {tx.type === 'INCOME' ? '+' : tx.type === 'EXPENSE' ? '-' : ''}{fmt(tx.amount)}
                         </td>
+                        <td className="p-4 text-right whitespace-nowrap">
+                          <div className="inline-flex items-center gap-1.5">
+                            <button
+                              onClick={() => handleEditTransaction(tx)}
+                              title="Edit"
+                              className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300"
+                            >
+                              <Pencil className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              onClick={() => handleDeleteTransaction(tx.id)}
+                              title="Delete"
+                              className="p-1.5 rounded-lg bg-red-500/10 hover:bg-red-500/20 text-red-400"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </td>
                       </tr>
                     ))}
                     {filteredTransactions.length === 0 && (
                       <tr>
-                        <td colSpan={6} className="p-8 text-center text-slate-500 text-xs">
+                        <td colSpan={7} className="p-8 text-center text-slate-500 text-xs">
                           No transactions found matching the filter criteria.
                         </td>
                       </tr>
@@ -907,9 +1098,18 @@ export default function App() {
                       ></div>
                     </div>
 
-                    <div className="flex justify-between text-xs text-slate-400">
+                    <div className="flex justify-between items-center text-xs text-slate-400">
                       <span>Spent: <strong className="text-white">{fmt(b.spentAmount)}</strong></span>
-                      <span>Limit: <strong className="text-white">{fmt(b.budgetAmount)}</strong></span>
+                      <div className="flex items-center gap-2">
+                        <span>Limit: <strong className="text-white">{fmt(b.budgetAmount)}</strong></span>
+                        <button
+                          onClick={() => handleDeleteBudget(b.id)}
+                          title="Delete Budget"
+                          className="p-1 rounded-lg bg-red-500/10 hover:bg-red-500/20 text-red-400"
+                        >
+                          <Trash2 className="w-3 h-3" />
+                        </button>
+                      </div>
                     </div>
                   </div>
                 ))}
@@ -958,9 +1158,23 @@ export default function App() {
                       <span>Target: <strong className="text-white">{fmt(g.targetAmount)}</strong></span>
                     </div>
 
-                    <div className="pt-2 text-[11px] text-slate-500 flex items-center justify-between">
-                      <span>Due: {new Date(g.targetDate).toLocaleDateString()}</span>
-                      <span className="font-medium text-slate-400">{g.daysRemaining} days left</span>
+                    <div className="pt-2 text-[11px] text-slate-500 flex items-center justify-between gap-2">
+                      <span>Due: {new Date(g.targetDate).toLocaleDateString()} · {g.daysRemaining}d left</span>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          onClick={() => setContributingGoal(g)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-purple-600 hover:bg-purple-500 text-white font-semibold text-[10px]"
+                        >
+                          <PiggyBank className="w-3 h-3" /> Add Money
+                        </button>
+                        <button
+                          onClick={() => handleDeleteGoal(g.id)}
+                          title="Delete Goal"
+                          className="p-1 rounded-lg bg-red-500/10 hover:bg-red-500/20 text-red-400"
+                        >
+                          <Trash2 className="w-3 h-3" />
+                        </button>
+                      </div>
                     </div>
                   </div>
                 ))}
@@ -972,6 +1186,22 @@ export default function App() {
               </div>
             </div>
           </div>
+        )}
+
+        {/* TAB: RECURRING TRANSACTIONS */}
+        {activeTab === 'recurring' && (
+          <RecurringView
+            recurring={recurring}
+            accounts={accounts}
+            categories={categories}
+            fmt={fmt}
+            onRefresh={loadData}
+          />
+        )}
+
+        {/* TAB: CUSTOM CATEGORIES */}
+        {activeTab === 'categories' && (
+          <CategoriesView categories={categories} onRefresh={loadData} />
         )}
 
         {/* TAB 5: REPORTS & EXPORTS */}
@@ -1058,7 +1288,7 @@ export default function App() {
               )}
 
               <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1">Amount ({user?.currency || 'USD'})</label>
+                <label className="block text-xs font-semibold text-slate-300 mb-1">Amount ({currency})</label>
                 <input
                   type="number"
                   step="0.01"
@@ -1072,12 +1302,27 @@ export default function App() {
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1">Description</label>
+                <label className="flex items-center justify-between text-xs font-semibold text-slate-300 mb-1">
+                  <span>Description</span>
+                  {autoSuggestedCat && (
+                    <span className="inline-flex items-center gap-1 text-[10px] text-emerald-400 font-medium">
+                      <Sparkles className="w-3 h-3" /> Category auto-suggested
+                    </span>
+                  )}
+                </label>
                 <input
                   type="text"
                   value={txDescription}
-                  onChange={(e) => setTxDescription(e.target.value)}
-                  placeholder="e.g. Grocery shopping, Paycheck"
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setTxDescription(val);
+                    const suggested = suggestCategoryId(val, txType, categories);
+                    if (suggested && !editingTxId) {
+                      setTxCategoryId(suggested);
+                      setAutoSuggestedCat(true);
+                    }
+                  }}
+                  placeholder="e.g. Swiggy dinner, Netflix, Salary"
                   className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white focus:outline-none focus:border-brand-500"
                   required
                 />
@@ -1334,6 +1579,16 @@ export default function App() {
             )}
           </div>
         </div>
+      )}
+      {/* GOAL CONTRIBUTION MODAL */}
+      {contributingGoal && (
+        <GoalContributeModal
+          goal={contributingGoal}
+          accounts={accounts}
+          fmt={fmt}
+          onClose={() => setContributingGoal(null)}
+          onContributed={loadData}
+        />
       )}
       {/* CSV IMPORT MODAL */}
       {showCsvImportModal && (
